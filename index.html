@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Leuchtmalen">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Leuchtmalen</title>
+<meta name="claude:search" content="Eine Mal-App für Kinder: Mit dem Finger leuchtende Neonlinien auf schwarzem Grund malen, auch mit mehreren Fingern gleichzeitig. Mit Farbauswahl, Regenbogenfarbe, drei Pinselgrössen, Spiegelmodus wie ein Kaleidoskop, Rückgängig, Löschen und Bild speichern. Läuft auch auf alten iPads mit iOS 12.">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;left:0;top:0;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#hint{position:fixed;left:0;right:0;top:38%;text-align:center;font-size:40px;font-weight:700;color:#e8fbff;text-shadow:0 0 10px #00e5ff,0 0 24px #00e5ff,0 0 48px #2f6bff;pointer-events:none;transition:opacity .6s}
+#hint small{display:block;font-size:18px;font-weight:400;margin-top:10px;text-shadow:0 0 8px #b14dff}
+</style>
+<div id="hint">Mal mit dem Finger!<small>Probier auch mehrere Finger gleichzeitig</small></div>
+
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;padding:4px 8px;padding-bottom:calc(4px + env(safe-area-inset-bottom));background:rgba(18,18,28,.92);border-top:1px solid #2c2c40}
+.grp{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;margin:0 8px}
+.sw{width:44px;height:44px;border-radius:50%;margin:5px;border:3px solid #18181f;padding:0;outline:none}
+.sw.on{border-color:#fff;-webkit-transform:scale(1.12);transform:scale(1.12)}
+.rb{background:-webkit-linear-gradient(45deg,#ff2d6f,#ff8a00,#ffe600,#39ff14,#00e5ff,#2f6bff,#b14dff);background:linear-gradient(45deg,#ff2d6f,#ff8a00,#ffe600,#39ff14,#00e5ff,#2f6bff,#b14dff)}
+.sz{width:48px;height:44px;margin:5px;border-radius:12px;background:#262636;border:3px solid transparent;display:flex;align-items:center;justify-content:center;padding:0;outline:none}
+.sz.on{border-color:#fff}
+.sz i{display:block;border-radius:50%;background:#e8fbff;box-shadow:0 0 8px #00e5ff}
+.tb{height:44px;min-width:52px;margin:5px;padding:0 14px;border-radius:22px;border:0;background:#262636;color:#fff;font-size:16px;outline:none}
+.tb.on{background:#3b2a66;box-shadow:0 0 10px #b14dff}
+.tb.warn{background:#a0183c}
+</style>
+<div id="bar">
+  <div class="grp" id="cols"></div>
+  <div class="grp" id="sizes"></div>
+  <div class="grp">
+    <button class="tb" id="mir">Spiegel: aus</button>
+    <button class="tb" id="und">↩︎ Zurück</button>
+    <button class="tb" id="clr">Löschen</button>
+    <button class="tb" id="sav">Speichern</button>
+  </div>
+</div>
+
+<style>
+#sv{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+#sv.show{display:flex}
+#sv img{max-width:90%;max-height:68%;border:2px solid #444;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#sv p{font-size:18px;margin:16px 0;max-width:520px;line-height:1.4}
+</style>
+<div id="sv">
+  <img id="svimg" alt="Dein Bild">
+  <p>Finger lange auf das Bild drücken und <b>„Bild sichern“</b> wählen. Dann ist es in der Fotos-App.</p>
+  <button class="tb" id="svx">Weiter malen</button>
+</div>
+
+<script>
+(function(){
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var bar=document.getElementById('bar'),hint=document.getElementById('hint');
+var W=0,H=0;
+var COLORS=['#ff2d6f','#ff8a00','#ffe600','#39ff14','#00e5ff','#2f6bff','#b14dff','#ffffff'];
+var SIZES=[6,14,28];
+var st={color:'#00e5ff',rainbow:false,size:14,mirror:0,hue:0};
+var undo=[],tr={},active=0;
+
+function resize(){
+  var w=window.innerWidth,h=window.innerHeight,old=null;
+  if(w===W&&h===H)return;
+  if(W){old=document.createElement('canvas');old.width=W;old.height=H;old.getContext('2d').drawImage(cv,0,0);}
+  W=w;H=h;cv.width=W;cv.height=H;cv.style.width=W+'px';cv.style.height=H+'px';
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  if(old)ctx.drawImage(old,0,0);
+}
+resize();
+window.addEventListener('resize',function(){setTimeout(resize,120);});
+window.addEventListener('orientationchange',function(){setTimeout(resize,300);});
+
+function hexRgb(h){return[parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)];}
+function inks(){
+  if(st.rainbow){st.hue=(st.hue+3)%360;return{core:'hsl('+st.hue+',100%,82%)',glow:'hsl('+st.hue+',100%,55%)'};}
+  var c=hexRgb(st.color),m=function(v){return Math.round(v+(255-v)*0.55);};
+  return{core:'rgb('+m(c[0])+','+m(c[1])+','+m(c[2])+')',glow:st.color};
+}
+function pts(x,y){
+  var cx=W/2,cy=(H-bar.offsetHeight)/2,a=[[x,y]];
+  if(st.mirror>=1)a.push([2*cx-x,y]);
+  if(st.mirror>=2){a.push([x,2*cy-y]);a.push([2*cx-x,2*cy-y]);}
+  return a;
+}
+function seg(x0,y0,qx,qy,x1,y1){
+  var k=inks(),A=pts(x0,y0),Q=pts(qx,qy),B=pts(x1,y1),i;
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.lineWidth=st.size;ctx.strokeStyle=k.core;
+  ctx.shadowColor=k.glow;ctx.shadowBlur=st.size*1.6+6;
+  for(i=0;i<A.length;i++){
+    ctx.beginPath();ctx.moveTo(A[i][0],A[i][1]);
+    ctx.quadraticCurveTo(Q[i][0],Q[i][1],B[i][0],B[i][1]);ctx.stroke();
+  }
+  ctx.shadowBlur=0;
+}
+function snap(){
+  var s=document.createElement('canvas');s.width=W;s.height=H;
+  s.getContext('2d').drawImage(cv,0,0);undo.push(s);if(undo.length>8)undo.shift();
+}
+function down(id,x,y){
+  if(active===0)snap();
+  active++;tr[id]={x:x,y:y,mx:x,my:y};
+  seg(x,y,x,y,x+0.1,y+0.1);
+  if(hint){hint.style.opacity='0';setTimeout(function(){if(hint&&hint.parentNode){hint.parentNode.removeChild(hint);}hint=null;},700);}
+}
+function move(id,x,y){
+  var p=tr[id];if(!p)return;
+  var mx=(p.x+x)/2,my=(p.y+y)/2;
+  seg(p.mx,p.my,p.x,p.y,mx,my);
+  p.x=x;p.y=y;p.mx=mx;p.my=my;
+}
+function up(id){
+  var p=tr[id];if(!p)return;
+  seg(p.mx,p.my,p.x,p.y,p.x,p.y);
+  delete tr[id];active=Math.max(0,active-1);
+}
+
+cv.addEventListener('touchstart',function(e){e.preventDefault();var t=e.changedTouches,i;for(i=0;i<t.length;i++)down(t[i].identifier,t[i].clientX,t[i].clientY);},{passive:false});
+cv.addEventListener('touchmove',function(e){e.preventDefault();var t=e.changedTouches,i;for(i=0;i<t.length;i++)move(t[i].identifier,t[i].clientX,t[i].clientY);},{passive:false});
+function tend(e){e.preventDefault();var t=e.changedTouches,i;for(i=0;i<t.length;i++)up(t[i].identifier);}
+cv.addEventListener('touchend',tend,{passive:false});
+cv.addEventListener('touchcancel',tend,{passive:false});
+document.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+
+var mdown=false;
+cv.addEventListener('mousedown',function(e){mdown=true;down('m',e.clientX,e.clientY);});
+window.addEventListener('mousemove',function(e){if(mdown)move('m',e.clientX,e.clientY);});
+window.addEventListener('mouseup',function(){if(mdown){mdown=false;up('m');}});
+
+var cols=document.getElementById('cols'),html='',i;
+for(i=0;i<COLORS.length;i++)html+='<button class="sw'+(COLORS[i]===st.color?' on':'')+'" data-c="'+COLORS[i]+'" style="background:'+COLORS[i]+';box-shadow:0 0 10px '+COLORS[i]+'" aria-label="Farbe"></button>';
+html+='<button class="sw rb" data-c="rainbow" aria-label="Regenbogen"></button>';
+cols.innerHTML=html;
+cols.addEventListener('click',function(e){
+  var b=e.target;if(!b.getAttribute||!b.getAttribute('data-c'))return;
+  var c=b.getAttribute('data-c'),all=cols.querySelectorAll('.sw'),j;
+  for(j=0;j<all.length;j++)all[j].classList.remove('on');
+  b.classList.add('on');
+  if(c==='rainbow'){st.rainbow=true;}else{st.rainbow=false;st.color=c;}
+});
+
+var sizes=document.getElementById('sizes');html='';
+for(i=0;i<SIZES.length;i++){var d=Math.max(6,Math.round(SIZES[i]*0.9));html+='<button class="sz'+(SIZES[i]===st.size?' on':'')+'" data-s="'+SIZES[i]+'" aria-label="Pinselgrösse"><i style="width:'+d+'px;height:'+d+'px"></i></button>';}
+sizes.innerHTML=html;
+sizes.addEventListener('click',function(e){
+  var b=e.target;while(b&&b!==sizes&&!b.getAttribute('data-s'))b=b.parentNode;
+  if(!b||b===sizes)return;
+  var all=sizes.querySelectorAll('.sz'),j;
+  for(j=0;j<all.length;j++)all[j].classList.remove('on');
+  b.classList.add('on');st.size=parseInt(b.getAttribute('data-s'),10);
+});
+
+var mir=document.getElementById('mir'),ML=['Spiegel: aus','Spiegel: 2','Spiegel: 4'];
+mir.addEventListener('click',function(){st.mirror=(st.mirror+1)%3;mir.textContent=ML[st.mirror];mir.classList.toggle('on',st.mirror>0);});
+
+document.getElementById('und').addEventListener('click',function(){
+  var s=undo.pop();if(!s)return;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.drawImage(s,0,0);
+});
+
+var clr=document.getElementById('clr'),ct=null;
+clr.addEventListener('click',function(){
+  if(!ct){clr.textContent='Wirklich?';clr.classList.add('warn');ct=setTimeout(function(){ct=null;clr.textContent='Löschen';clr.classList.remove('warn');},2500);return;}
+  clearTimeout(ct);ct=null;clr.textContent='Löschen';clr.classList.remove('warn');
+  snap();ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+});
+
+var sv=document.getElementById('sv');
+document.getElementById('sav').addEventListener('click',function(){
+  try{document.getElementById('svimg').src=cv.toDataURL('image/png');sv.classList.add('show');}catch(err){}
+});
+document.getElementById('svx').addEventListener('click',function(){sv.classList.remove('show');});
+
+try{if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}}catch(err){}
+})();
+</script>
+</body>
+</html>
